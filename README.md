@@ -100,18 +100,3 @@ The centralized error handler returns 400 when JSON parsing fails.
 I tested HTTP 500 using a temporary route that throws an error. I removed this route after testing.
 
 ![Server error test](screenshots/server-error.png)
-
-## How to run
-
-Run these commands in the project folder:
-
-```bash
-npm install
-npm start
-```
-
-Send requests using Postman to http://localhost:3000/api/profiles.
-
-## Summary
-
-In this assignment I learned how to organize a backend into models, controllers and routes. I also practised working with GET, POST, PUT and DELETE requests in Postman and learned how middleware validates data and how the server handles errors.
