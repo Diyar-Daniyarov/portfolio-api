@@ -1,77 +1,62 @@
-# Assignment 3 — Portfolio API with PostgreSQL
+# Assignment 3 — Portfolio API
 
 Daniyarov Diyar · SE-2510
 
-I extended my Express API from Assignment 2 and moved the profiles from an array to PostgreSQL.
+I took my Express API from Assignment 2 and switched the profile storage from an array to PostgreSQL. I kept the same MVC structure and added a title filter.
 
-## 1. Set up the database
+## Setup
 
-Create a database named `portfolio_db` in DBeaver or psql. Copy `.env.example` to `.env` and fill in your local PostgreSQL settings. The example uses port 5432. I used a separate local PostgreSQL instance on port 5433 for the tests below.
+Create a database called `portfolio_db`. Copy `.env.example` to `.env` and fill in your PostgreSQL settings.
 
-Run these commands in the project folder. Replace the user or port if your settings differ. psql prompts for the database password.
+Run these commands from the project folder. Update the port and username to match your setup. My local tests used port 5433.
 
 ```bash
 npm install
 psql -h localhost -p 5432 -U postgres -d portfolio_db -f database/schema.sql
 psql -h localhost -p 5432 -U postgres -d portfolio_db -f database/seed.sql
-psql -h localhost -p 5432 -U postgres -d portfolio_db -c "SELECT * FROM profiles ORDER BY id;"
 npm start
 ```
 
-In DBeaver, you can run `database/schema.sql` and then `database/seed.sql` in a SQL editor connected to `portfolio_db`. Before Express starts on port 3000, it checks the connection with `SELECT current_database() AS db`.
-
-### Verify the three seed profiles in psql
+In DBeaver, you can open and run the same two SQL files in that order. I checked the seed data with `SELECT * FROM profiles ORDER BY id;`.
 
 ![Database name and three seed profiles](screenshots/assignment-3/database.png)
 
-## 2. API endpoints
+## API
 
-Base URL is `http://localhost:3000`. POST and PUT require JSON with `name`, `email`, and `professional_title`. The `bio` field is optional. PostgreSQL generates `id` and `created_at`.
+The server runs at `http://localhost:3000`. The router matches the request, the controller sends the response, and the model runs SQL through the shared connection pool. I used placeholders like `$1` to pass values to SQL.
 
-| Method | Path | Success response |
-|---|---|---|
-| GET | `/api/profiles` | 200 with an array. `?title=developer` filters by title substring, ignoring case. |
-| GET | `/api/profiles/:id` | 200 with one profile |
-| POST | `/api/profiles` | 201 with the new profile |
-| PUT | `/api/profiles/:id` | 200 with the updated profile |
-| DELETE | `/api/profiles/:id` | 204 with an empty body |
+| Request | What it does |
+|---|---|
+| `GET /api/profiles` | Lists profiles. Add `?title=developer` to filter by title. |
+| `GET /api/profiles/:id` | Gets one profile by ID. |
+| `POST /api/profiles` | Creates a profile and returns it with status 201. |
+| `PUT /api/profiles/:id` | Updates a profile and returns it with status 200. |
+| `DELETE /api/profiles/:id` | Deletes a profile and returns 204 with an empty body. |
 
-The router matches the method and path. The controller calls the async model and sends the response. The model uses the shared pool and passes input separately from SQL through parameters like `$1`. The validation middleware checks profile fields and the router checks IDs. The central error handler turns duplicate emails into 409 and unexpected errors into a generic 500 response.
+For POST and PUT, send JSON with `name`, `email`, and `professional_title`. The `bio` field is optional.
 
-## 3. Test results
+## Testing
 
-I ran the Postman collection with Newman. The screenshots show the actual runner and psql output.
-
-| Test | Expected | Actual |
-|---|---|---|
-| List profiles | 200 with three seed profiles | 200, three profiles |
-| Filter by `developer` | 200 with both developers | 200, Backend Developer and Frontend Developer |
-| Filter by `unmatched` | 200 with an empty array | 200, `[]` |
-| Create Dana | 201 with a generated ID | 201, ID 4 |
-| Retrieve Dana after restarting Express | 200 with the same ID and email | 200, ID 4 and `dana@example.com` in the API and PostgreSQL |
-| Update Dana | 200 with title Data Engineer and unchanged ID and timestamp | 200, all checks passed. PostgreSQL showed the new title. |
-| Repeat Dana's POST | 409 for the duplicate email | 409 |
-| Omit name | 400 | 400 |
-| Send invalid email in PUT | 400 | 400 |
-| Use ID 0 | 400 | 400 |
-| Send malformed JSON | 400 with a JSON error | 400 |
-| Request an unknown route | 404 with a JSON error | 404 |
-| Delete Dana | 204 with an empty body | 204, empty body |
-| Retrieve Dana after deletion | 404 | 404 |
-| List remaining profiles | 200 with the three original profiles | 200, IDs 1, 2 and 3. PostgreSQL showed the same three rows. |
+I ran the Postman requests with Newman. The actual results matched these expectations.
 
 ### List, filter and create
 
-![Postman collection results before restart](screenshots/assignment-3/before-restart.png)
+The list returned three profiles with status 200. Searching for `developer` returned both developers, and a title with no matches returned `[]`. Creating Dana returned 201 and gave her ID 4.
 
-### Restart, update and validate
+![List, filter and create results](screenshots/assignment-3/before-restart.png)
 
-![Postman collection results and database check after restart](screenshots/assignment-3/after-restart.png)
+### Restart, update and check errors
 
-### Delete and verify
+After restarting Express, GET returned Dana with the same ID and email. PUT returned 200, and PostgreSQL showed the new title, Data Engineer. Duplicate email returned 409. Missing name, an invalid email, ID 0, and malformed JSON each returned 400. An unknown route returned 404.
 
-![Postman deletion results and final database rows](screenshots/assignment-3/delete.png)
+![Restart, update and error results](screenshots/assignment-3/after-restart.png)
+
+### Delete and check the remaining profiles
+
+DELETE returned 204 with an empty body. The next GET for Dana returned 404, and the list still contained the three original profiles.
+
+![Delete results and remaining profiles](screenshots/assignment-3/delete.png)
 
 ## Reflection
 
-In Assignment 2, restarting Node.js cleared changes because the profiles were stored in an array. This time Dana's profile was still in PostgreSQL after the restart, with the same ID and email. The first local database connection needed a password, so I used a separate PostgreSQL instance and pointed the app to it through `.env`.
+I could restart Express and still find Dana in the database without running the seed script again. My first connection needed a password I didn't have, so I set up a separate local PostgreSQL instance and used its settings in `.env`.
