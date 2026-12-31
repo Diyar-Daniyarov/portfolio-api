@@ -1,102 +1,77 @@
-# Assignment 2 — Personal Portfolio Management System
+# Assignment 3 — Portfolio API with PostgreSQL
 
-**Name:** Daniyarov Diyar  
-**Group:** SE-2510
+Daniyarov Diyar · SE-2510
 
-## Objective
+I extended my Express API from Assignment 2 and moved the profiles from an array to PostgreSQL.
 
-Create a portfolio API using Node.js and Express to practise MVC architecture, CRUD operations, modular routes, middleware and error handling.
+## 1. Set up the database
 
-## 1. Project setup
+Create a database named `portfolio_db` in DBeaver or psql. Copy `.env.example` to `.env` and fill in your local PostgreSQL settings. The example uses port 5432. I used a separate local PostgreSQL instance on port 5433 for the tests below.
 
-I initialized the project with `npm init -y` and installed Express. I created the server in `app.js` and used `express.json()` to read JSON request bodies. The server runs on port 3000.
+Run these commands in the project folder. Replace the user or port if your settings differ. psql prompts for the database password.
 
-![Project setup](screenshots/setup.png)
+```bash
+npm install
+psql -h localhost -p 5432 -U postgres -d portfolio_db -f database/schema.sql
+psql -h localhost -p 5432 -U postgres -d portfolio_db -f database/seed.sql
+psql -h localhost -p 5432 -U postgres -d portfolio_db -c "SELECT * FROM profiles ORDER BY id;"
+npm start
+```
 
-## 2. MVC architecture
+In DBeaver, you can run `database/schema.sql` and then `database/seed.sql` in a SQL editor connected to `portfolio_db`. Before Express starts on port 3000, it checks the connection with `SELECT current_database() AS db`.
 
-I divided the project into separate files:
+### Verify the three seed profiles in psql
 
-- `models/profileModel.js` stores the profiles in an array and manages their data.
-- `controllers/profileController.js` processes requests and returns JSON responses.
-- `routes/profileRoutes.js` connects HTTP endpoints to controller functions using `express.Router()`.
-- `middleware/validateProfile.js` checks the fields before creating or updating a profile.
-- `app.js` connects the router, middleware and error handlers.
+![Database name and three seed profiles](screenshots/assignment-3/database.png)
 
-Each profile has an ID, name, email, title and biography. Changes are stored in memory and reset when the server restarts.
+## 2. API endpoints
 
-## 3. API endpoints and Postman tests
+Base URL is `http://localhost:3000`. POST and PUT require JSON with `name`, `email`, and `professional_title`. The `bio` field is optional. PostgreSQL generates `id` and `created_at`.
 
-| Method | Endpoint | Description | Success status |
-|---|---|---|---|
-| GET | /api/profiles | Get all profiles | 200 |
-| GET | /api/profiles/:id | Get a profile by ID | 200 |
-| POST | /api/profiles | Create a profile | 201 |
-| PUT | /api/profiles/:id | Update a profile | 200 |
-| DELETE | /api/profiles/:id | Delete a profile | 200 |
+| Method | Path | Success response |
+|---|---|---|
+| GET | `/api/profiles` | 200 with an array. `?title=developer` filters by title substring, ignoring case. |
+| GET | `/api/profiles/:id` | 200 with one profile |
+| POST | `/api/profiles` | 201 with the new profile |
+| PUT | `/api/profiles/:id` | 200 with the updated profile |
+| DELETE | `/api/profiles/:id` | 204 with an empty body |
 
-### Get all profiles
+The router matches the method and path. The controller calls the async model and sends the response. The model uses the shared pool and passes input separately from SQL through parameters like `$1`. The validation middleware checks profile fields and the router checks IDs. The central error handler turns duplicate emails into 409 and unexpected errors into a generic 500 response.
 
-The controller returns the array from the model.
+## 3. Test results
 
-![GET all profiles](screenshots/get-all.png)
+I ran the Postman collection with Newman. The screenshots show the actual runner and psql output.
 
-### Get a specific profile
+| Test | Expected | Actual |
+|---|---|---|
+| List profiles | 200 with three seed profiles | 200, three profiles |
+| Filter by `developer` | 200 with both developers | 200, Backend Developer and Frontend Developer |
+| Filter by `unmatched` | 200 with an empty array | 200, `[]` |
+| Create Dana | 201 with a generated ID | 201, ID 4 |
+| Retrieve Dana after restarting Express | 200 with the same ID and email | 200, ID 4 and `dana@example.com` in the API and PostgreSQL |
+| Update Dana | 200 with title Data Engineer and unchanged ID and timestamp | 200, all checks passed. PostgreSQL showed the new title. |
+| Repeat Dana's POST | 409 for the duplicate email | 409 |
+| Omit name | 400 | 400 |
+| Send invalid email in PUT | 400 | 400 |
+| Use ID 0 | 400 | 400 |
+| Send malformed JSON | 400 with a JSON error | 400 |
+| Request an unknown route | 404 with a JSON error | 404 |
+| Delete Dana | 204 with an empty body | 204, empty body |
+| Retrieve Dana after deletion | 404 | 404 |
+| List remaining profiles | 200 with the three original profiles | 200, IDs 1, 2 and 3. PostgreSQL showed the same three rows. |
 
-The controller reads the ID from `req.params.id` and searches for the profile.
+### List, filter and create
 
-![GET profile by ID](screenshots/get-one.png)
+![Postman collection results before restart](screenshots/assignment-3/before-restart.png)
 
-### Create a profile
+### Restart, update and validate
 
-The POST request sends profile information in JSON. The model generates a new ID and adds the profile to the array.
+![Postman collection results and database check after restart](screenshots/assignment-3/after-restart.png)
 
-![POST request](screenshots/post.png)
+### Delete and verify
 
-### Update a profile
+![Postman deletion results and final database rows](screenshots/assignment-3/delete.png)
 
-The PUT request changes the existing profile using its ID and the submitted fields.
+## Reflection
 
-![PUT request](screenshots/put.png)
-
-### Delete a profile
-
-The model finds the profile using its ID and removes it from the array with `splice()`.
-
-![DELETE request](screenshots/delete.png)
-
-## 4. Validation and error handling
-
-I added middleware to check that all four submitted fields are non-empty strings. Invalid data returns 400 Bad Request.
-
-### Missing fields
-
-![Missing fields test](screenshots/validation-missing.png)
-
-### Incorrect field type
-
-![Incorrect field type test](screenshots/validation-type.png)
-
-### Profile not found
-
-If the requested ID does not exist, the server returns 404.
-
-![Missing profile test](screenshots/not-found.png)
-
-### Unknown route
-
-A middleware function in app.js returns a JSON error for unknown routes.
-
-![Unknown route test](screenshots/unknown-route.png)
-
-### Malformed JSON
-
-The centralized error handler returns 400 when JSON parsing fails.
-
-![Malformed JSON test](screenshots/invalid-json.png)
-
-### Unexpected error
-
-I tested HTTP 500 using a temporary route that throws an error. I removed this route after testing.
-
-![Server error test](screenshots/server-error.png)
+In Assignment 2, restarting Node.js cleared changes because the profiles were stored in an array. This time Dana's profile was still in PostgreSQL after the restart, with the same ID and email. The first local database connection needed a password, so I used a separate PostgreSQL instance and pointed the app to it through `.env`.

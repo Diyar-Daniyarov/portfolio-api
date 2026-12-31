@@ -1,14 +1,20 @@
 const Profile = require("../models/profileModel");
 
-function getProfiles(req, res) {
-    const profiles = Profile.getAllProfiles();
+async function getProfiles(req, res) {
+    const { title } = req.query;
+
+    if (title !== undefined && typeof title !== "string") {
+        return res.status(400).json({ error: "Title filter must be a string." });
+    }
+
+    const profiles = await Profile.getAllProfiles(title?.trim());
 
     res.json(profiles);
 }
 
-function getProfile(req, res) {
+async function getProfile(req, res) {
     const id = Number(req.params.id);
-    const profile = Profile.getProfileById(id);
+    const profile = await Profile.getProfileById(id);
 
     if (!profile) {
         return res.status(404).json({
@@ -19,14 +25,14 @@ function getProfile(req, res) {
     res.json(profile);
 }
 
-function createProfile(req, res) {
-    const newProfile = Profile.createProfile(req.body);
+async function createProfile(req, res) {
+    const newProfile = await Profile.createProfile(req.body);
 
     res.status(201).json(newProfile);
 }
-function updateProfile(req, res) {
+async function updateProfile(req, res) {
     const id = Number(req.params.id);
-    const profile = Profile.updateProfile(id, req.body);
+    const profile = await Profile.updateProfile(id, req.body);
 
     if (!profile) {
         return res.status(404).json({
@@ -37,9 +43,9 @@ function updateProfile(req, res) {
     res.json(profile);
 }
 
-function deleteProfile(req, res) {
+async function deleteProfile(req, res) {
     const id = Number(req.params.id);
-    const deleted = Profile.deleteProfile(id);
+    const deleted = await Profile.deleteProfile(id);
 
     if (!deleted) {
         return res.status(404).json({
@@ -47,9 +53,7 @@ function deleteProfile(req, res) {
         });
     }
 
-    res.json({
-        message: "Profile successfully deleted"
-    });
+    res.status(204).end();
 }
 
 module.exports = {

@@ -1,64 +1,45 @@
-const profiles = [
-    {
-        id: 1,
-        name: 'Diyar',
-        email: 'diyar@example.com',
-        title: 'Software Engineer',
-        biography: 'Astana IT University student.'
-    }
-];
+const pool = require("../config/db");
 
-let nextId = 2;
-
-function getAllProfiles() {
-    return profiles;
-}
-
-function getProfileById(id) {
-    return profiles.find(profile => profile.id === id);
-}
-
-function createProfile(data) {
-    const newProfile = {
-        id: nextId++,
-        name: data.name,
-        email: data.email,
-        title: data.title,
-        biography: data.biography
-    };
-
-    profiles.push(newProfile);
-
-    return newProfile;
-}
-
-function updateProfile(id, data) {
-    const profile = getProfileById(id);
-
-    if (!profile) {
-        return null;
-    }
-
-    profile.name = data.name;
-    profile.email = data.email;
-    profile.title = data.title;
-    profile.biography = data.biography;
-
-    return profile;
-}
-
-function deleteProfile(id) {
-    const index = profiles.findIndex(
-        profile => profile.id === id
+async function getAllProfiles(title) {
+    const result = await pool.query(
+        "SELECT * FROM profiles WHERE STRPOS(LOWER(professional_title), LOWER($1)) > 0 OR $1 = '' ORDER BY id",
+        [title || ""]
     );
 
-    if (index === -1) {
-        return false;
-    }
+    return result.rows;
+}
 
-    profiles.splice(index, 1);
+async function getProfileById(id) {
+    const result = await pool.query("SELECT * FROM profiles WHERE id = $1", [id]);
+    return result.rows[0];
+}
 
-    return true;
+async function createProfile(data) {
+    const result = await pool.query(
+        `INSERT INTO profiles (name, email, professional_title, bio)
+         VALUES ($1, $2, $3, $4)
+         RETURNING *`,
+        [data.name, data.email, data.professional_title, data.bio ?? null]
+    );
+
+    return result.rows[0];
+}
+
+async function updateProfile(id, data) {
+    const result = await pool.query(
+        `UPDATE profiles
+         SET name = $1, email = $2, professional_title = $3, bio = $4
+         WHERE id = $5
+         RETURNING *`,
+        [data.name, data.email, data.professional_title, data.bio ?? null, id]
+    );
+
+    return result.rows[0];
+}
+
+async function deleteProfile(id) {
+    const result = await pool.query("DELETE FROM profiles WHERE id = $1", [id]);
+    return result.rowCount > 0;
 }
 
 module.exports = {
